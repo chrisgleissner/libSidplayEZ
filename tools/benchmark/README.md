@@ -18,6 +18,7 @@ All build output goes to `.work/` (git-ignored by `tools/benchmark/.gitignore`).
 | `run.py` | Runs the tune × config matrix, records background CPU load per run, appends to a JSONL file. |
 | `analyze.py` | Turns the JSONL into the Markdown tables used in the report, including the noise analysis. |
 | `compare-filter.py` | Renders a tune with libSidplayEZ's filter-on and filter-off templates and reports whether the audio is identical. |
+| `wasm/` | `build.sh` compiles libSidplayEZ to WebAssembly with the libsidplayfp-wasm release toolchain (Docker, Emscripten 3.1.74) to measure artifact size and required patches. `inline_thread.h` is the thread shim applied to a copy of `src/`; `bindings-ez.cpp` is a minimal embind binding. A measurement probe, not a supported build. |
 
 ## Requirements
 

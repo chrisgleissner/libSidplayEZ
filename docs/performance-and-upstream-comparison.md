@@ -47,6 +47,7 @@ The measurements were taken on a machine under normal desktop load. Background l
 - **Bump the pins.** Move to libsidplayfp 3.1.1 / libresidfp 1.2.3. No new patches are needed, and the bump brings the only data-backed accuracy change the fork has.
 - **Fix the determinism gap.** The shipped WASM build gives **different output when the same tune is rendered twice in the same module**: 17.6 % of samples differ, by up to 3 LSB (measured). The cause is a run-time dither index in libresidfp that persists across renders. The fork fixed this; upstream `main` removes the dither. Add a same-module test, document the fresh-module rule, and ask upstream for a stable backport.
 - **Send performance ideas upstream rather than patching locally.** Candidates are the single-model table build and the integrator precision changes. Evaluate `-msimd128`.
+- **Do not rebase libsidplayfp-wasm on the fork** (6.3). The compressed size would be the same, but SIDLite would be lost, the bindings and thread shims would need rewriting, and there would be no upstream release to verify against.
 - **Take none of the fork's analogue tuning, start-up handling or API.** They conflict with the upstream-parity policy, and several of them contain defects (D1, D2, D4, D5).
 
 **Open items.**
@@ -439,6 +440,31 @@ This was found by comparing the fork's dither fix with the wasm pins. It affects
 | 19 | Save states | **Upstream first** for the core | The fork's version has defect D6, no tune identity check and a native-endian format, and would need friend access across upstream classes. |
 | 20 | Float API, unscaled mono sum, PSID 4E | **Reject** | No precision gain (each chip is int16 first); 4E is not an HVSC format. |
 | 21 | `MODIFICATIONS.md` item 3 (pthread `sed`) | **Adopt** (documentation) | `AX_PTHREAD` is non-fatal upstream since 3.0.1, so the guarded `sed` is a no-op at both the current and the latest pin. |
+
+### 6.3 Basing libsidplayfp-wasm on this fork instead of upstream
+
+This was evaluated for libsidplayfp-wasm as it is used in C64 Commander, a GPL-3.0-or-later Capacitor app (Android, iOS, web). C64 Commander bundles both the reSIDfp and the SIDLite WASM builds. It falls back to SIDLite on devices that cannot render reSIDfp in real time, so a faster reSIDfp would matter there. The decision was **not to rebase**. The findings behind it:
+
+**Artifact size (measured).** `tools/benchmark/wasm/build.sh` compiles the fork with the libsidplayfp-wasm release toolchain and flags (Emscripten 3.1.74, `-O3`, `-fwasm-exceptions`, no pthreads) and a minimal binding:
+
+| Artifact | `.wasm` | gzip -9 |
+|---|---|---|
+| libsidplayfp-wasm 1.0.1, reSIDfp, full binding | 360,266 bytes | 145,096 bytes |
+| libSidplayEZ, minimal binding (load, select song, render) | 436,596 bytes | 143,673 bytes |
+| libsidplayfp-wasm 1.0.1, SIDLite | 319,906 bytes | — |
+
+The fork's binary is 21 % larger uncompressed, but compresses to the same size. The fork has no SIDLite, so the SIDLite build would still have to come from upstream. The bundle would then hold two different libraries instead of two builds of one. WASM speed was not measured.
+
+**Patching.**
+- The three `std::thread` uses (`player.cpp`, `FilterModelConfig6581.cpp`, `FilterModelConfig8580.cpp`) must be replaced by an inline shim. They are direct calls, so the existing `apply-thread-guards.py`, which retargets upstream's `sidThread` alias, does not apply.
+- `bindings.cpp` would need a rewrite. The fork has no `sidplayfp` facade, builders, `mute()`, `filter()`, int16 mix or SID write-trace hook. The public JS API of the package would change.
+- No upstream release exists to pin, verify against, or diff against. Upstream fixes reach the fork only by hand-porting.
+
+**Licensing.**
+- Both projects are GPL-2.0-or-later, so either is compatible with a GPL-3.0-or-later host. The kind of obligation does not change: the corresponding source must be offered, and the host is distributed under the GPL.
+- What changes is the paperwork. Most of the fork's modified files carry no GPL §2(a) change notice, and 21 files (most of `src/EZ/`, `SaveState.*`, `DigiMode.h`, `MahoneyLevels.h`) have no licence header. A distributor would have to record the modifications themselves, in `MODIFICATIONS.md` and `THIRD-PARTY-NOTICES.md`, with Michael Hartmann's copyright.
+- `MahoneyLevels.h` embeds measurement tables from a third party without a licence statement.
+- The chip-profile, override and digi CSV data and `sidid.cfg` that give ultraSID its sound are not part of the fork. Using them would mean taking data with its own provenance from the ultraSID project.
 
 **Bottom line for libsidplayfp-wasm.** Bump the pins, add the same-module determinism test, and document the module-instance rule. Send upstream the dither backport, the single-model table build, the integrator changes and the open-bus seed reset. Evaluate `-msimd128` as a build flag. Nothing from the fork's analogue tuning, start-up handling or API belongs in libsidplayfp-wasm. If any fork code is ever copied, it needs a dated entry in `MODIFICATIONS.md`, in-file change notices with Michael Hartmann's copyright, and a `THIRD-PARTY-NOTICES.md` entry: most of the fork's modified files carry no GPL §2(a) change notice, and 21 files have no licence header.
 
